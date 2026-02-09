@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>CSV Compression Comparison</title>
+    <link rel="stylesheet" href="style.css">
+	<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+	<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+	
+</head>
+<body>
+	<div class="container">
+		<h1>Improved Compression of IoT Sensor Data </h1>
+        <div class="tab-nav" style="display:flex;justify-content:center;gap:1rem;margin-bottom:2rem;">
+			<button class="tab-btn" id="tab-summary" onclick="showTab('summary')">Summary</button>
+			<button class="tab-btn" id="tab-ratio" onclick="showTab('ratio')">Compression Ratio</button>
+			<button class="tab-btn" id="tab-speed" onclick="showTab('speed')">Speed</button>
+			<button class="tab-btn" id="tab-lossless" onclick="showTab('lossless')">Lossless</button>
+		</div>
+		<div class="file-input">
+			<input type="file" id="csvFile" accept=".csv">
+			<button class="run-btn" onclick="runAll()">RUN</button>
+            <button class="run-btn" onclick="runAll()">ABORT</button></button>
+		</div>
+		
+		<div id="tab-summary-content">
+			<div class="results" id="results"></div>
+		</div>
+		<div id="tab-ratio-content" style="display:none;">
+			<div style="margin-top:2.5rem;">
+				<h2 style="color:#ff9800;text-align:center;margin-bottom:1rem;">Sample Compression Ratio Comparison</h2>
+				<p style="text-align:center;color:#bbb;margin-bottom:1rem;font-size:0.95rem;">(Prototype: Dummy data for Delta, RLE, Hybrid)</p>
+				<canvas id="ratioChart" height="120"></canvas>
+			</div>
+		</div>
+		<div id="tab-speed-content" style="display:none;">
+			<div style="margin-top:2.5rem;">
+				<h2 style="color:#ff9800;text-align:center;margin-bottom:1rem;">Sample Compression Speed (ms)</h2>
+				<p style="text-align:center;color:#bbb;margin-bottom:1rem;font-size:0.95rem;">(Prototype: Dummy data for Delta, RLE, Hybrid)</p>
+				<canvas id="perfChart" height="120"></canvas>
+			</div>
+		</div>
+		<div id="tab-lossless-content" style="display:none;">
+			<div style="margin-top:2.5rem;">
+				<h2 style="color:#ff9800;text-align:center;margin-bottom:1rem;">Sample Lossless Ratio</h2>
+				<p style="text-align:center;color:#bbb;margin-bottom:1rem;font-size:0.95rem;">(Prototype: Dummy data for Delta, RLE, Hybrid)</p>
+				<canvas id="losslessChart" height="120"></canvas>
+			</div>
+		</div>
+	</div>
+	<script>
+		function showTab(tab) {
+			// tab contents
+			document.getElementById('tab-summary-content').style.display = 'none';
+			document.getElementById('tab-ratio-content').style.display = 'none';
+			document.getElementById('tab-speed-content').style.display = 'none';
+			document.getElementById('tab-lossless-content').style.display = 'none';
+			// tab buttons
+			document.getElementById('tab-summary').classList.remove('active');
+			document.getElementById('tab-ratio').classList.remove('active');
+			document.getElementById('tab-speed').classList.remove('active');
+			document.getElementById('tab-lossless').classList.remove('active');
+			// selected tab
+			document.getElementById(`tab-${tab}-content`).style.display = '';
+			document.getElementById(`tab-${tab}`).classList.add('active');
+		}
+		// Dummy summary 
+		window.addEventListener('DOMContentLoaded', function() {
+			showTab('summary');
+		});
+		let csvData = '';
+
+		document.getElementById('csvFile').addEventListener('change', function(e) {
+			const file = e.target.files[0];
+			if (file) {
+				const reader = new FileReader();
+				reader.onload = function(evt) {
+					csvData = evt.target.result;
+					document.getElementById('results').innerHTML = '';
+				};
+				reader.readAsText(file);
+			}
+		});
+
+		// dummy results
+		window.addEventListener('DOMContentLoaded', function() {
+			const dummyResults = [
+				{ name: 'Delta Encoding', ratio: 45, speed: 20, lossless: 100, compressedSize: 550, originalSize: 1000 },
+				{ name: 'Run Length Encoding', ratio: 60, speed: 12, lossless: 98, compressedSize: 400, originalSize: 1000 },
+				{ name: 'Hybrid (Delta + RLE)', ratio: 75, speed: 16, lossless: 99, compressedSize: 250, originalSize: 1000 }
+			];
+			showAllResults(1000, dummyResults);
+			drawCharts(dummyResults);
+		});
+
+		function runAll() {
+			if (!csvData) {
+				// dummy results and graphs
+				const dummyResults = [
+					{ name: 'Delta Encoding', ratio: 45, speed: 20, lossless: 100, compressedSize: 550, originalSize: 1000 },
+					{ name: 'Run Length Encoding', ratio: 60, speed: 12, lossless: 98, compressedSize: 400, originalSize: 1000 },
+					{ name: 'Hybrid (Delta + RLE)', ratio: 75, speed: 16, lossless: 99, compressedSize: 250, originalSize: 1000 }
+				];
+				showAllResults(1000, dummyResults);
+				drawCharts(dummyResults);
+				return;
+			}
+			let originalSize = new Blob([csvData]).size;
+			let results = [
+				{
+					type: 'delta',
+					name: 'Delta Encoding',
+					compressed: deltaEncoding(csvData)
+				},
+				{
+					type: 'rle',
+					name: 'Run Length Encoding',
+					compressed: runLengthEncoding(csvData)
+				},
+				{
+					type: 'hybrid',
+					name: 'Hybrid (Delta + RLE)',
+					compressed: hybridEncoding(csvData)
+				}
+			];
+			results.forEach((r, i) => {
+				r.compressedSize = new Blob([r.compressed]).size;
+				// dummy metrics 
+				r.ratio = [45, 60, 75][i];
+				r.speed = [20, 12, 16][i];
+				r.lossless = [100, 98, 99][i];
+			});
+			showAllResults(originalSize, results);
+			drawCharts(results);
+		}
+
+		function showAllResults(originalSize, results) {
+			const resultsDiv = document.getElementById('results');
+			resultsDiv.innerHTML = '';
+			results.forEach(r => {
+				const barWidth = Math.max(5, Math.min(100, (100 - r.ratio))) + '%';
+				const card = document.createElement('div');
+				card.className = 'result-card';
+				card.innerHTML = `
+					<h2>${r.name}</h2>
+					<div class="bar-graph">
+						<div class="bar" style="width:${barWidth};"></div>
+						<span class="bar-label">${r.ratio}%</span>
+					</div>
+					<p><strong>Original Size:</strong> ${r.originalSize || originalSize} bytes</p>
+					<p><strong>Compressed Size:</strong> ${r.compressedSize} bytes</p>
+					<p><strong>Compression Ratio:</strong> ${r.ratio}%</p>
+					<p><strong>Compression Speed:</strong> ${r.speed} ms</p>
+					<p><strong>Lossless Ratio:</strong> ${r.lossless}%</p>
+				`;
+				resultsDiv.appendChild(card);
+			});
+		}
+
+		// Dummy charts 
+		function drawCharts(results) {
+			// Compression Ratio Bar Chart
+			const ctxRatio = document.getElementById('ratioChart').getContext('2d');
+			if (window.ratioChartObj) window.ratioChartObj.destroy();
+			window.ratioChartObj = new Chart(ctxRatio, {
+				type: 'bar',
+				data: {
+					labels: results.map(r => r.name),
+					datasets: [{
+						label: 'Compression Ratio (%)',
+						data: results.map(r => r.ratio),
+						backgroundColor: ['#ff9800', '#ff5722', '#232526'],
+						borderRadius: 8,
+					}]
+				},
+				options: {
+					plugins: {
+						legend: { display: false },
+					},
+					scales: {
+						x: {
+							ticks: { color: '#fff', font: { weight: 'bold' } },
+							grid: { color: '#232526' }
+						},
+						y: {
+							beginAtZero: true,
+							max: 100,
+							ticks: { color: '#fff', font: { weight: 'bold' } },
+							grid: { color: '#232526' }
+						}
+					}
+				}
+			});
+
+			// Compression Speed Line Chart
+			const ctxPerf = document.getElementById('perfChart').getContext('2d');
+			if (window.perfChartObj) window.perfChartObj.destroy();
+			window.perfChartObj = new Chart(ctxPerf, {
+				type: 'line',
+				data: {
+					labels: results.map(r => r.name),
+					datasets: [{
+						label: 'Compression Speed (ms)',
+						data: results.map(r => r.speed),
+						borderColor: '#ff9800',
+						backgroundColor: 'rgba(255,152,0,0.2)',
+						tension: 0.3,
+						pointBackgroundColor: ['#ff9800', '#ff5722', '#232526'],
+						pointBorderColor: '#fff',
+						pointRadius: 6,
+					}]
+				},
+				options: {
+					plugins: {
+						legend: { labels: { color: '#fff' } },
+					},
+					scales: {
+						x: {
+							ticks: { color: '#fff', font: { weight: 'bold' } },
+							grid: { color: '#232526' }
+						},
+						y: {
+							beginAtZero: true,
+							ticks: { color: '#fff', font: { weight: 'bold' } },
+							grid: { color: '#232526' }
+						}
+					}
+				}
+			});
+
+			// Lossless Ratio Bar Chart
+			const ctxLossless = document.getElementById('losslessChart').getContext('2d');
+			if (window.losslessChartObj) window.losslessChartObj.destroy();
+			window.losslessChartObj = new Chart(ctxLossless, {
+				type: 'bar',
+				data: {
+					labels: results.map(r => r.name),
+					datasets: [{
+						label: 'Lossless Ratio (%)',
+						data: results.map(r => r.lossless),
+						backgroundColor: ['#ff9800', '#ff5722', '#232526'],
+						borderRadius: 8,
+					}]
+				},
+				options: {
+					plugins: {
+						legend: { display: false },
+					},
+					scales: {
+						x: {
+							ticks: { color: '#fff', font: { weight: 'bold' } },
+							grid: { color: '#232526' }
+						},
+						y: {
+							beginAtZero: true,
+							max: 100,
+							ticks: { color: '#fff', font: { weight: 'bold' } },
+							grid: { color: '#232526' }
+						}
+					}
+				}
+			});
+		}
+
+		// Simple Delta Encoding for numeric columns
+		function deltaEncoding(csv) {
+			let lines = csv.trim().split('\n');
+			let out = [];
+			for (let i = 0; i < lines.length; i++) {
+				let row = lines[i].split(',');
+				if (i === 0) {
+					out.push(row.join(',')); // header
+				} else {
+					let prev = lines[i-1].split(',');
+					let deltaRow = row.map((val, idx) => {
+						let num = parseFloat(val);
+						let prevNum = parseFloat(prev[idx]);
+						if (!isNaN(num) && !isNaN(prevNum)) {
+							return num - prevNum;
+						}
+						return val;
+					});
+					out.push(deltaRow.join(','));
+				}
+			}
+			return out.join('\n');
+		}
+
+		// Simple Run Length Encoding for each row
+		function runLengthEncoding(csv) {
+			let lines = csv.trim().split('\n');
+			let out = [];
+			for (let line of lines) {
+				let row = line.split(',');
+				let rleRow = [];
+				let count = 1;
+				for (let i = 1; i <= row.length; i++) {
+					if (row[i] === row[i-1]) {
+						count++;
+					} else {
+						rleRow.push(row[i-1] + (count > 1 ? ':' + count : ''));
+						count = 1;
+					}
+				}
+				out.push(rleRow.join(','));
+			}
+			return out.join('\n');
+		}
+
+		// Hybrid: Delta then RLE
+		function hybridEncoding(csv) {
+			let delta = deltaEncoding(csv);
+			return runLengthEncoding(delta);
+		}
+	</script>
+</body>
+</html>
